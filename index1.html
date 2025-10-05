@@ -1,0 +1,1170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Project Board</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .scrollable-list::-webkit-scrollbar {
+            width: 8px;
+        }
+        .scrollable-list::-webkit-scrollbar-thumb {
+            background-color: #cbd5e1; /* slate-300 */
+            border-radius: 4px;
+        }
+        .scrollable-list::-webkit-scrollbar-track {
+            background-color: #f1f5f9; /* slate-100 */
+        }
+        /* Custom style for the main content area */
+        .flex-row-scroll {
+            display: flex;
+            overflow-x: auto;
+            white-space: nowrap; /* Prevent wrapping of columns */
+            padding: 1.5rem;
+        }
+    </style>
+</head>
+<body class="h-screen m-0">
+
+    <div id="root" class="h-full"></div>
+
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore-compat.js"></script>
+
+    <script type="text/babel">
+        // --- Placeholder for Environment Variables ---
+        const __app_id = 'gemini-pm-board-v1';
+        const __firebase_config = JSON.stringify({
+            apiKey: "DUMMY_API_KEY",
+            authDomain: "dummy-project.firebaseapp.com",
+            projectId: "dummy-project",
+            storageBucket: "dummy-project.appspot.com",
+            messagingSenderId: "1234567890",
+            appId: __app_id,
+            measurementId: "G-XXXXXXXXX"
+        });
+        const __initial_auth_token = null; 
+
+        // Renaming imports for compatibility with in-browser Babel
+        const { useState, useEffect, useMemo } = React;
+
+        // Firebase-compat version of imports (Mocked/Aliased for a complete structure)
+        const initializeApp = firebase.initializeApp;
+        const getAuth = firebase.auth;
+        const signInAnonymously = (auth) => auth.signInAnonymously();
+        const signInWithCustomToken = (auth, token) => auth.signInWithCustomToken(token);
+        const onAuthStateChanged = (auth, callback) => auth.onAuthStateChanged(callback);
+        const signOut = (auth) => auth.signOut();
+        const updateProfile = (auth, user, updates) => user.updateProfile(updates);
+
+        const getFirestore = firebase.firestore;
+        const doc = (db, ...pathSegments) => getFirestore().doc(pathSegments.join('/')); 
+        const setDoc = (docRef, data) => docRef.set(data);
+        const updateDoc = (docRef, data) => docRef.update(data);
+        const deleteDoc = (docRef) => docRef.delete();
+        const onSnapshot = (ref, onNext, onError) => ref.onSnapshot(onNext, onError);
+        const collection = (db, ...pathSegments) => getFirestore().collection(pathSegments.join('/')); 
+        const query = (colRef, ...constraints) => colRef.where(...constraints.map(c => [c.field, c.op, c.value])); 
+        const where = (field, op, value) => ({ field, op, value }); 
+        const addDoc = (colRef, data) => colRef.add(data);
+        const getDocs = async (query) => {
+             if (query.isMock) return { empty: true, docs: [] };
+             return query.get();
+        }; 
+        const serverTimestamp = () => getFirestore.FieldValue.serverTimestamp();
+        const setLogLevel = console.log; 
+
+        // Lucide-react components (mocked/aliased)
+        const Home = ({ className }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>;
+        const ListChecks = ({ className }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m3 14 9-9 9 9"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>;
+        const Kanban = ({ className }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M12 3v18"/></svg>;
+        const Users = ({ className }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>;
+        const Plus = ({ className }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>;
+        const X = ({ className }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>;
+        const Trash2 = ({ className }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M2 2h20"/><line x1="11" y1="4" x2="13" y2="4"/></svg>;
+        const User = ({ className }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>;
+        const UserPlus = ({ className }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>;
+        const LogOut = ({ className }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>;
+        const Loader2 = ({ className }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>;
+        const ChevronsLeft = ({ className }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/></svg>;
+        const ChevronsRight = ({ className }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="13 17 18 12 13 7"/><polyline points="6 17 11 12 6 7"/></svg>;
+        const Lock = ({ className }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>;
+        const Key = ({ className }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 2l-6.29 6.29a2 2 0 0 0 0 2.82l.89.89a2 2 0 0 0 2.82 0L22 7.71"/><path d="M15 15l-4 4-2.5-2.5a3.5 3.5 0 0 1-5 5L2 22"/><path d="M2 12l.5-.5a3.5 3.5 0 0 1 5 5L15 15"/></svg>;
+        const Settings = ({ className }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16z"/><path d="M12 14v-4"/><path d="M15 11l-3 3-3-3"/></svg>;
+
+
+        // Environment variables (MUST be defined outside the component)
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+
+        const STATUSES = ['Todo', 'In Progress', 'Done'];
+        const ROLES = ['Developer', 'Designer', 'QA Tester', 'Project Manager', 'Technical Writer', 'Other'];
+
+        // --- Default Admin/Bootstrap Constants ---
+        const DEFAULT_ADMIN_USERNAME = 'admin';
+        const DEFAULT_ADMIN_PASSWORD = '12345';
+        const DEFAULT_ADMIN_ROLE = 'Project Manager';
+
+
+        // --- Utility Functions ---
+
+        /** Converts a Firestore timestamp object to a readable time string. */
+        const formatTimestamp = (timestamp) => {
+            if (!timestamp) return 'No date';
+            const date = timestamp.toDate ? timestamp.toDate() : (timestamp.seconds ? new Date(timestamp.seconds * 1000) : new Date());
+            return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        };
+
+        // --- Firebase Path Definitions (MOCKED) ---
+        const getProjectCollectionRef = (db) => collection(db, `artifacts/${appId}/public/data/pm_projects`);
+        const getTaskCollectionRef = (db) => collection(db, `artifacts/${appId}/public/data/pm_tasks`);
+        const getCommentCollectionRef = (db) => collection(db, `artifacts/${appId}/public/data/pm_comments`);
+        const getUserCollectionRef = (db) => collection(db, `artifacts/${appId}/public/data/pm_users`); 
+
+
+        // --- Reusable Modals (PromptModal, ConfirmationModal, ModalBase) ---
+
+        const ModalBase = ({ children, title, onClose }) => (
+            <div className="fixed inset-0 bg-gray-900 bg-opacity-75 z-50 flex justify-center items-center p-4" onClick={onClose}>
+                <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg transform transition-all duration-300" onClick={e => e.stopPropagation()}>
+                    <div className="p-6">
+                        <div className="flex justify-between items-center border-b pb-3 mb-4">
+                            <h3 className="text-xl font-bold text-gray-800">{title}</h3>
+                            <button onClick={onClose} className="text-gray-400 hover:text-gray-600 transition p-1">
+                                <X className="h-6 w-6" />
+                            </button>
+                        </div>
+                        {children}
+                    </div>
+                </div>
+            </div>
+        );
+
+        const PromptModal = ({ title, placeholder, onConfirm, onCancel, confirmText = 'Create' }) => {
+            const [inputValue, setInputValue] = useState('');
+
+            const handleConfirm = () => {
+                if (inputValue.trim()) {
+                    onConfirm(inputValue.trim());
+                }
+            };
+
+            return (
+                <ModalBase title={title} onClose={onCancel}>
+                    <input 
+                        type="text" 
+                        value={inputValue}
+                        onChange={(e) => setInputValue(e.target.value)}
+                        placeholder={placeholder}
+                        className="w-full border border-gray-300 rounded-lg p-3 mb-4 focus:ring-indigo-500 focus:border-indigo-500"
+                        onKeyPress={(e) => { if(e.key === 'Enter') handleConfirm(); }}
+                        autoFocus
+                    />
+                    <div className="flex justify-end space-x-3">
+                        <button onClick={onCancel} className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 font-medium transition">
+                            Cancel
+                        </button>
+                        <button onClick={handleConfirm} disabled={!inputValue.trim()} className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium transition disabled:bg-indigo-400">
+                            {confirmText}
+                        </button>
+                    </div>
+                </ModalBase>
+            );
+        };
+
+        const ConfirmationModal = ({ title, message, onConfirm, onCancel, confirmText = 'Delete' }) => (
+            <ModalBase title={title} onClose={onCancel}>
+                <p className="text-gray-700 mb-6">{message}</p>
+                <div className="flex justify-end space-x-3">
+                    <button onClick={onCancel} className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 font-medium transition">
+                        Cancel
+                    </button>
+                    <button onClick={onConfirm} className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 font-medium transition">
+                        {confirmText}
+                    </button>
+                </div>
+            </ModalBase>
+        );
+
+
+        // --- Login Screen Component ---
+        const LoginScreen = ({ db, onLoginSuccess, allAppUsers }) => {
+            const [username, setUsername] = useState('');
+            const [password, setPassword] = useState('');
+            const [statusMessage, setStatusMessage] = useState('');
+            const [isAuthenticating, setIsAuthenticating] = useState(false);
+
+            const handleLogin = async (e) => {
+                e.preventDefault();
+                if (!db || !username || !password) {
+                    setStatusMessage('Please enter both username and password.');
+                    return;
+                }
+
+                setIsAuthenticating(true);
+                setStatusMessage('');
+
+                try {
+                    // --- FIX: Search the local allAppUsers array for the user ---
+                    const matchedUser = allAppUsers.find(
+                        user => user.username === username && user.password === password
+                    );
+
+                    if (matchedUser) {
+                         // Mocking successful login/bootstrap
+                         onLoginSuccess({
+                            id: matchedUser.id,
+                            name: matchedUser.username,
+                            role: matchedUser.role
+                        });
+                        setStatusMessage(`Login successful! Welcome, ${matchedUser.username}.`);
+
+                    } else {
+                        // Login failed
+                        setStatusMessage('Invalid username or password.');
+                    }
+
+                } catch (error) {
+                    console.error("Login failed:", error);
+                    setStatusMessage(`Login error: ${error.message}`);
+                } finally {
+                    setIsAuthenticating(false);
+                }
+            };
+
+            return (
+                <div className="flex flex-grow justify-center items-center bg-gray-50">
+                    <form onSubmit={handleLogin} className="p-10 bg-white rounded-xl shadow-2xl max-w-sm w-full text-center">
+                        <Lock className="w-12 h-12 text-indigo-600 mx-auto mb-4" />
+                        <h2 className="text-3xl font-bold text-gray-800 mb-6">Team Login</h2>
+                        
+                        <div className="space-y-4">
+                            <input 
+                                type="text"
+                                placeholder="Username"
+                                value={username}
+                                onChange={(e) => setUsername(e.target.value)}
+                                className="w-full border border-gray-300 rounded-lg p-3 focus:ring-indigo-500 focus:border-indigo-500 transition"
+                                disabled={isAuthenticating}
+                            />
+                            <input 
+                                type="password"
+                                placeholder="Password"
+                                value={password}
+                                onChange={(e) => setPassword(e.target.value)}
+                                className="w-full border border-gray-300 rounded-lg p-3 focus:ring-indigo-500 focus:border-indigo-500 transition"
+                                disabled={isAuthenticating}
+                            />
+                        </div>
+                        
+                        {statusMessage && (
+                            <p className={`mt-4 text-sm font-medium ${statusMessage.includes('Invalid') || statusMessage.includes('error') ? 'text-red-500' : 'text-green-500'}`}>
+                                {statusMessage}
+                            </p>
+                        )}
+
+                        <button 
+                            type="submit"
+                            className="w-full mt-6 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-6 rounded-xl transition duration-150 shadow-lg flex items-center justify-center"
+                            disabled={isAuthenticating}
+                        >
+                            {isAuthenticating ? (
+                                <>
+                                    <Loader2 className="w-5 h-5 mr-2 animate-spin" /> Authenticating...
+                                </>
+                            ) : (
+                                <>
+                                    <Key className="w-5 h-5 mr-2" />
+                                    Log In
+                                </>
+                            )}
+                        </button>
+                        <p className="text-xs text-gray-500 mt-4">
+                            First time? Use "admin / 12345" to create the initial account.
+                        </p>
+                    </form>
+                </div>
+            );
+        };
+
+
+        // --- Main App Component ---
+        const App = () => {
+            const [db, setDb] = useState(null);
+            const [auth, setAuth] = useState(null);
+            const [baseUserId, setBaseUserId] = useState(null); 
+            
+            // Application User State
+            const [appUserId, setAppUserId] = useState(null); 
+            const [appUserName, setAppUserName] = useState(null);
+            const [appUserRole, setAppUserRole] = useState(null);
+            
+            const [isLoading, setIsLoading] = useState(true);
+            const [error, setError] = useState(null);
+
+            const [projects, setProjects] = useState([]);
+            const [activeProjectId, setActiveProjectId] = useState(null);
+            const [tasks, setTasks] = useState([]);
+            const [comments, setComments] = useState([]);
+            const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+            
+            // List of all user accounts created in the app
+            const [allAppUsers, setAllAppUsers] = useState([]); 
+            
+            // Modal State
+            const [modalState, setModalState] = useState(null); 
+            const [modalTask, setModalTask] = useState(null);
+            const [showProfile, setShowProfile] = useState(false);
+
+            const isLoggedIn = !!appUserId;
+
+
+            // --- Memoized Values & Role Helpers ---
+            const activeProject = useMemo(() => projects.find(p => p.id === activeProjectId), [projects, activeProjectId]);
+            const isOwner = appUserId && activeProject ? activeProject.ownerId === appUserId : false;
+
+            /** Gets the role/specialty of a member in the active project. */
+            const getMemberRole = (memberId) => activeProject?.memberRoles?.[memberId] || getAppUser(memberId)?.role || 'Member';
+            
+            /** Checks if the current app user is a member (i.e., has an entry in memberRoles). */
+            const isMember = appUserId && activeProject ? !!activeProject.memberRoles?.[appUserId] : false;
+            
+            /** Array of all member IDs in the active project. */
+            const allMemberIds = activeProject ? Object.keys(activeProject.memberRoles || {}) : [];
+            
+            /** Gets the full user object (name, role, id) for a given app user ID */
+            const getAppUser = (userId) => allAppUsers.find(u => u.id === userId);
+
+
+            // --- Firebase Initialization and Authentication ---
+
+            const handleLoginSuccess = ({ id, name, role }) => {
+                setAppUserId(id);
+                setAppUserName(name);
+                setAppUserRole(role);
+            };
+
+            const handleSignOut = () => {
+                // Clear application user state
+                setAppUserId(null);
+                setAppUserName(null);
+                setAppUserRole(null);
+                setActiveProjectId(null);
+                setShowProfile(false);
+            };
+            
+            // Mock Data Initialization
+            useEffect(() => {
+                if (Object.keys(firebaseConfig).length === 0) {
+                    setError("Firebase config is missing.");
+                    setIsLoading(false);
+                    return;
+                }
+
+                try {
+                    const app = initializeApp(firebaseConfig);
+                    const firestore = getFirestore(app);
+                    const firebaseAuth = getAuth(app);
+
+                    setDb(firestore);
+                    setAuth(firebaseAuth);
+
+                    setBaseUserId('mock_base_user_uid');
+                    
+                    // --- Initial App User Setup (Default Admin) ---
+                    const initialAppUsers = [
+                        { id: 'admin_mock_id', username: DEFAULT_ADMIN_USERNAME, password: DEFAULT_ADMIN_PASSWORD, role: DEFAULT_ADMIN_ROLE },
+                        { id: 'dev_mock_id', username: 'developer', password: 'password', role: 'Developer' },
+                    ];
+                    setAllAppUsers(initialAppUsers);
+
+
+                    // --- Initial Project and Task Setup ---
+                    const adminId = initialAppUsers[0].id;
+
+                    setProjects([
+                        {
+                            id: 'proj1',
+                            name: 'Initial Mock Project',
+                            ownerId: adminId,
+                            memberRoles: {
+                                'admin_mock_id': 'Owner',
+                                'dev_mock_id': 'Developer'
+                            },
+                            createdAt: serverTimestamp()
+                        }
+                    ]);
+                    setActiveProjectId('proj1');
+
+                    setTasks([
+                        { id: 'task1', projectId: 'proj1', title: 'Setup the Kanban Board', description: 'Implement drag-and-drop functionality.', status: 'Done', assignedToId: adminId, createdAt: serverTimestamp(), createdBy: 'admin' },
+                        { id: 'task2', projectId: 'proj1', title: 'Implement User Auth', description: 'Complete the login screen and role-based access.', status: 'In Progress', assignedToId: 'dev_mock_id', createdAt: serverTimestamp(), createdBy: 'developer' },
+                        { id: 'task3', projectId: 'proj1', title: 'Design the new logo', description: 'Draft 3 options for the app logo.', status: 'Todo', assignedToId: 'dev_mock_id', createdAt: serverTimestamp(), createdBy: 'admin' },
+                    ]);
+
+                    setComments([
+                        { id: 'com1', taskId: 'task2', userId: 'admin_mock_id', userName: 'admin', userRole: 'Project Manager', text: 'Please prioritize this task.', timestamp: { seconds: Date.now() / 1000 - 600 } },
+                        { id: 'com2', taskId: 'task2', userId: 'dev_mock_id', userName: 'developer', userRole: 'Developer', text: 'Got it, on it now.', timestamp: { seconds: Date.now() / 1000 - 300 } }
+                    ]);
+                    
+                    setIsLoading(false);
+                } catch (e) {
+                    console.error("Initialization error:", e);
+                    setError(`Initialization failed: ${e.message}. Check your Firebase config placeholders.`);
+                    setIsLoading(false);
+                }
+
+            }, []); 
+
+            // --- Action Handlers ---
+            
+            const openCreateProjectModal = () => {
+                setModalState({
+                    type: 'prompt',
+                    title: 'Create New Project',
+                    placeholder: 'Enter project name',
+                    onAction: handleCreateProject,
+                });
+            };
+
+            const openCreateTaskModal = (initialStatus) => {
+                setModalState({
+                    type: 'prompt',
+                    title: `Create New Task in ${initialStatus}`,
+                    placeholder: 'Enter task title',
+                    onAction: (title) => handleCreateTask(title, initialStatus),
+                    confirmText: 'Create Task',
+                });
+            };
+
+            const handleCreateProject = async (name) => {
+                setModalState(null);
+                if (!db || !appUserId || !name) return;
+
+                const newProjectId = `proj_${Date.now()}`;
+                const newProject = {
+                    id: newProjectId,
+                    name: name,
+                    ownerId: appUserId, 
+                    memberRoles: { [appUserId]: 'Owner' }, 
+                    createdAt: serverTimestamp()
+                };
+
+                try {
+                    setProjects(prev => [...prev, newProject]);
+                    setActiveProjectId(newProjectId);
+                } catch (e) {
+                    console.error("Error creating project (mocked):", e);
+                    setError(`Failed to create project: ${e.message}`);
+                }
+            };
+            
+            const handleCreateTask = async (title, status) => {
+                setModalState(null);
+                if (!db || !activeProjectId || !isMember || !title || !status) return;
+
+                const newTaskId = `task_${Date.now()}`;
+                const newTask = {
+                    id: newTaskId,
+                    projectId: activeProjectId,
+                    title: title,
+                    description: "No description provided.",
+                    status: status,
+                    assignedToId: null,
+                    createdAt: serverTimestamp(),
+                    createdBy: appUserName
+                };
+
+                try {
+                    setTasks(prev => [...prev, newTask]);
+                } catch (e) {
+                    console.error("Error creating task (mocked):", e);
+                    setError(`Failed to create task: ${e.message}`);
+                }
+            };
+            
+            const handleUpdateTask = async (taskId, updates) => {
+                if (!db) return;
+                try {
+                    setTasks(prev => prev.map(t => t.id === taskId ? { ...t, ...updates } : t));
+                } catch (e) {
+                    console.error("Error updating task (mocked):", e);
+                    setError(`Failed to update task: ${e.message}`);
+                }
+            };
+
+            // New membership handler using memberRoles map
+            const handleToggleMembership = async (projectId) => {
+                if (!db || !appUserId) return;
+                const project = projects.find(p => p.id === projectId);
+                if (!project) return;
+                
+                const currentRoles = project.memberRoles || {};
+                let newMemberRoles = { ...currentRoles };
+
+                if (currentRoles[appUserId]) {
+                    if (appUserId === project.ownerId) {
+                        setError("Project owner cannot leave. Delete the project instead.");
+                        return;
+                    }
+                    delete newMemberRoles[appUserId];
+                } else {
+                    newMemberRoles[appUserId] = appUserRole || 'Member';
+                }
+
+                try {
+                    setProjects(prev => prev.map(p => p.id === projectId ? { ...p, memberRoles: newMemberRoles } : p));
+                } catch (e) {
+                    console.error("Error toggling membership (mocked):", e);
+                    setError(`Failed to update membership: ${e.message}`);
+                }
+            };
+            
+            const handlePostComment = async (commentText, setCommentText) => {
+                if (!db || !modalTask.id || !commentText.trim() || !appUserId) return;
+
+                const newCommentId = `com_${Date.now()}`;
+                const newComment = {
+                    id: newCommentId,
+                    taskId: modalTask.id,
+                    userId: appUserId,
+                    userName: appUserName, 
+                    userRole: appUserRole, 
+                    text: commentText.trim(),
+                    timestamp: { seconds: Date.now() / 1000 }
+                };
+
+                try {
+                    setComments(prev => [...prev, newComment].sort((a, b) => (a.timestamp?.seconds || 0) - (b.timestamp?.seconds || 0)));
+                    setCommentText('');
+                } catch (e) {
+                    console.error("Error posting comment (mocked):", e);
+                    setError(`Failed to post comment: ${e.message}`);
+                }
+            };
+            
+            // --- Drag and Drop Handlers (Remain the same) ---
+            
+            const handleDragStart = (e, taskId) => {
+                e.dataTransfer.setData("taskId", taskId);
+                e.currentTarget.classList.add('opacity-50', 'border-indigo-500');
+            };
+
+            const handleDragEnd = (e) => {
+                e.currentTarget.classList.remove('opacity-50', 'border-indigo-500');
+            };
+
+            const handleDragOver = (e) => {
+                e.preventDefault();
+                e.currentTarget.classList.add('bg-slate-300/50');
+            };
+
+            const handleDragLeave = (e) => {
+                e.currentTarget.classList.remove('bg-slate-300/50');
+            };
+
+            const handleDrop = (e, newStatus) => {
+                e.preventDefault();
+                e.currentTarget.classList.remove('bg-slate-300/50');
+                const taskId = e.dataTransfer.getData("taskId");
+                
+                const task = tasks.find(t => t.id === taskId);
+                if (task && task.status !== newStatus) {
+                    handleUpdateTask(taskId, { status: newStatus });
+                }
+            };
+
+            // --- Component Rendering Helpers (TaskCard, KanbanColumn, TaskModal are the same) ---
+            const TaskCard = ({ task }) => {
+                const assignedUser = getAppUser(task.assignedToId);
+                
+                const assignedUserDisplay = task.assignedToId 
+                    ? (task.assignedToId === appUserId 
+                        ? `You (${getMemberRole(task.assignedToId)})` 
+                        : `${assignedUser?.username || 'Unknown'} (${getMemberRole(task.assignedToId)})`) 
+                    : 'Unassigned';
+
+                return (
+                    <div
+                        id={`task-${task.id}`}
+                        className="task-card bg-white p-3 rounded-xl border border-gray-200 text-sm shadow-md hover:shadow-lg transition duration-150 cursor-pointer"
+                        onClick={() => setModalTask(task)}
+                        draggable={isMember}
+                        onDragStart={(e) => handleDragStart(e, task.id)}
+                        onDragEnd={handleDragEnd}
+                    >
+                        <div className="font-semibold text-gray-800 mb-1">{task.title}</div>
+                        <div className="text-xs text-gray-500 flex items-center mt-2">
+                            <User className="h-4 w-4 mr-1 text-indigo-400" />
+                            <span>{assignedUserDisplay}</span>
+                        </div>
+                    </div>
+                );
+            };
+            
+            const KanbanColumn = ({ status, openCreateTaskModal }) => {
+                const filteredTasks = tasks.filter(t => {
+                    const isCorrectStatus = t.status === status;
+                    if (!isCorrectStatus) return false;
+
+                    if (isOwner) { 
+                        return true;
+                    }
+                    return isMember && t.assignedToId === appUserId;
+                });
+                
+                return (
+                    <div
+                        className="column rounded-xl flex-shrink-0 flex flex-col h-full shadow-xl"
+                        style={{ minWidth: '300px', width: '300px' }}
+                        onDragOver={handleDragOver}
+                        onDragLeave={handleDragLeave}
+                        onDrop={(e) => handleDrop(e, status)}
+                    >
+                        <div className="p-4 border-b border-slate-300 bg-slate-100 rounded-t-xl">
+                            <h3 className="text-lg font-bold text-slate-800 flex items-center">
+                                {status === 'Todo' && <ListChecks className="w-5 h-5 mr-2 text-red-500" />}
+                                {status === 'In Progress' && <Kanban className="w-5 h-5 mr-2 text-yellow-500" />}
+                                {status === 'Done' && <Home className="w-5 h-5 mr-2 text-green-500" />}
+                                {status} ({filteredTasks.length})
+                            </h3>
+                        </div>
+                        <div className="p-4 space-y-4 flex-grow scrollable-list overflow-y-auto bg-slate-50">
+                            {filteredTasks.map(task => <TaskCard key={task.id} task={task} />)}
+                        </div>
+                        {isMember && (
+                            <div className="p-4 border-t border-slate-300 bg-white rounded-b-xl">
+                                <button
+                                    onClick={() => openCreateTaskModal(status)}
+                                    className="w-full py-2 bg-slate-300 text-slate-700 rounded-lg font-medium hover:bg-slate-400 transition duration-150 flex items-center justify-center shadow-inner"
+                                >
+                                    <Plus className="h-5 w-5 mr-1" />
+                                    Add Task
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                );
+            };
+            
+            const TaskModal = () => {
+                if (!modalTask) return null;
+                
+                const task = modalTask;
+                const modalIsMember = isMember; 
+
+                const taskComments = comments.filter(c => c.taskId === task.id);
+                
+                const [commentText, setCommentText] = useState('');
+                
+                const currentTask = tasks.find(t => t.id === modalTask.id) || modalTask;
+                
+                // Closure to correctly handle comment post
+                const handleCommentPost = () => handlePostComment(commentText, setCommentText);
+
+                return (
+                    <div className="fixed inset-0 bg-gray-900 bg-opacity-75 z-40 flex justify-center items-center p-4" onClick={() => setModalTask(null)}>
+                        <div className="bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[90vh] overflow-y-auto transform transition-all duration-300" onClick={e => e.stopPropagation()}>
+                            <div className="p-6">
+                                
+                                <div className="flex justify-between items-start border-b pb-4 mb-4">
+                                    <h2 
+                                        className="text-3xl font-extrabold text-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded-lg p-1"
+                                        contentEditable={isOwner} 
+                                        suppressContentEditableWarning={true}
+                                        onBlur={(e) => handleUpdateTask(task.id, { title: e.target.textContent.trim() })}
+                                        dangerouslySetInnerHTML={{ __html: currentTask.title }}
+                                    />
+                                    <button onClick={() => setModalTask(null)} className="text-gray-400 hover:text-gray-600 transition duration-150 p-2">
+                                        <X className="h-6 w-6" />
+                                    </button>
+                                </div>
+
+                                <div className="flex flex-col lg:flex-row lg:space-x-8">
+                                    
+                                    <div className="lg:w-1/2 space-y-6">
+                                        <section>
+                                            <h3 className="text-lg font-semibold text-gray-700 mb-2 flex items-center">
+                                                <ListChecks className="h-5 w-5 mr-2 text-indigo-500" />
+                                                Description
+                                            </h3>
+                                            <div 
+                                                className="w-full min-h-[100px] border border-gray-300 rounded-lg p-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-gray-50 focus:bg-white resize-none whitespace-pre-wrap"
+                                                contentEditable={isOwner}
+                                                suppressContentEditableWarning={true}
+                                                onBlur={(e) => handleUpdateTask(task.id, { description: e.target.textContent.trim() })}
+                                                dangerouslySetInnerHTML={{ __html: currentTask.description }}
+                                            />
+                                        </section>
+                                        
+                                        <section>
+                                            <h3 className="text-lg font-semibold text-gray-700 mb-2 flex items-center">
+                                                <Kanban className="h-5 w-5 mr-2 text-indigo-500" />
+                                                Status & Assignment
+                                            </h3>
+                                            <div className="space-y-3">
+                                                <label className="block text-sm font-medium text-gray-700">Status</label>
+                                                <select 
+                                                    value={currentTask.status} 
+                                                    onChange={(e) => handleUpdateTask(task.id, { status: e.target.value })}
+                                                    disabled={!modalIsMember}
+                                                    className="w-full border-gray-300 rounded-lg p-2 text-sm focus:ring-indigo-500 focus:border-indigo-500 transition duration-150"
+                                                >
+                                                    {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
+                                                </select>
+                                                
+                                                <label className="block text-sm font-medium text-gray-700">Assigned To (Name, Role, ID)</label>
+                                                <select 
+                                                    value={currentTask.assignedToId || ""} 
+                                                    onChange={(e) => handleUpdateTask(task.id, { assignedToId: e.target.value || null })}
+                                                    disabled={!modalIsMember}
+                                                    className="w-full border-gray-300 rounded-lg p-2 text-sm focus:ring-indigo-500 focus:border-indigo-500 transition duration-150"
+                                                >
+                                                    <option value="">Unassigned</option>
+                                                    {allMemberIds.map(memberId => {
+                                                        const user = getAppUser(memberId);
+                                                        const userName = user?.username || 'Unknown';
+                                                        const role = getMemberRole(memberId);
+                                                        const display = memberId === appUserId 
+                                                            ? `You (${role})` 
+                                                            : `${userName} (${role}, ${memberId.substring(0, 8)}...)`;
+
+                                                        return (
+                                                            <option key={memberId} value={memberId}>
+                                                                {display}
+                                                            </option>
+                                                        );
+                                                    })}
+                                                </select>
+                                            </div>
+                                        </section>
+
+                                        <section className="text-sm text-gray-500 space-y-1">
+                                            <p>Created: <span className="font-medium text-gray-700">{formatTimestamp(currentTask.createdAt)}</span></p>
+                                            <p>By: <span className="font-medium text-gray-700">{currentTask.createdBy || 'Unknown'}</span></p>
+                                            
+                                            {isOwner && (
+                                                <button onClick={() => setModalState({ type: 'confirm', title: 'Confirm Task Deletion', message: 'Are you sure you want to delete this task? All comments will also be deleted.', data: task.id, onAction: async (taskId) => { setModalState(null); console.log("Delete Task (Mocked):", taskId); setTasks(prev => prev.filter(t => t.id !== taskId)); setModalTask(null); }, confirmText: 'Delete Task' })} className="text-red-500 hover:text-red-700 font-medium pt-4 flex items-center">
+                                                    <Trash2 className="w-4 h-4 mr-1"/> Delete Task
+                                                </button>
+                                            )}
+                                        </section>
+                                    </div>
+
+                                    <div className="lg:w-1/2 space-y-4 pt-6 lg:pt-0 lg:pl-8 border-t lg:border-t-0 lg:border-l border-gray-200">
+                                        <h3 className="text-lg font-semibold text-gray-700 mb-2 flex items-center">
+                                            <UserPlus className="h-5 w-5 mr-2 text-indigo-500" />
+                                            Activity & Comments
+                                        </h3>
+                                        
+                                        <div className="h-80 overflow-y-auto scrollable-list p-2 border border-gray-200 rounded-lg bg-gray-50">
+                                            {taskComments.length === 0 ? (
+                                                <p className="text-sm text-gray-500 text-center py-4">No comments yet. Start the conversation!</p>
+                                            ) : (
+                                                taskComments.map(comment => (
+                                                    <div key={comment.id} className={`flex mb-4 ${comment.userId === appUserId ? 'justify-end' : 'justify-start'}`}>
+                                                        <div className={`max-w-xs md:max-w-md lg:max-w-lg p-3 rounded-xl shadow-md ${comment.userId === appUserId ? 'bg-indigo-500 text-white rounded-br-none' : 'bg-gray-200 text-gray-800 rounded-tl-none'}`}>
+                                                            <div className={`text-xs font-semibold mb-1 ${comment.userId === appUserId ? 'text-indigo-200' : 'text-gray-600'}`}>
+                                                                {comment.userName || `User ${comment.userId.substring(0, 8)}...`}
+                                                                {comment.userRole && <span className="ml-1">({comment.userRole})</span>}
+                                                                {' '}at {formatTimestamp(comment.timestamp)}
+                                                            </div> 
+                                                            <p className="text-sm break-words whitespace-pre-wrap">{comment.text}</p>
+                                                        </div>
+                                                    </div>
+                                                ))
+                                            )}
+                                        </div>
+
+                                        <div className="flex space-x-2">
+                                            <input 
+                                                type="text" 
+                                                value={commentText}
+                                                onChange={(e) => setCommentText(e.target.value)}
+                                                placeholder="Write a comment..." 
+                                                disabled={!modalIsMember}
+                                                className="flex-grow border-gray-300 rounded-lg p-2 text-sm focus:ring-indigo-500 focus:border-indigo-500" 
+                                                onKeyPress={(e) => { if(e.key === 'Enter') handleCommentPost(); }}
+                                            />
+                                            <button 
+                                                onClick={handleCommentPost}
+                                                disabled={!modalIsMember || !commentText.trim()}
+                                                className="bg-indigo-600 hover:bg-indigo-700 text-white p-2 rounded-lg font-medium transition disabled:bg-indigo-400"
+                                            >
+                                                Post
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                            </div>
+                        </div>
+                    </div>
+                );
+            };
+
+            // --- Profile Panel Component (Same) ---
+            const ProfilePanel = () => (
+                <div className="p-4 space-y-4">
+                    <h3 className="text-xl font-bold text-gray-800 flex items-center">
+                        <User className="w-6 h-6 mr-2 text-indigo-600" />
+                        My Profile
+                    </h3>
+                    <div className="bg-white p-4 rounded-lg shadow-inner space-y-2">
+                        <p className="text-sm text-gray-600">Username:</p>
+                        <p className="text-lg font-semibold text-indigo-700">{appUserName}</p>
+                        
+                        <p className="text-sm text-gray-600 mt-3">Role / Specialty:</p>
+                        <p className="text-lg font-semibold text-gray-800">{appUserRole}</p>
+                    </div>
+                    <button onClick={handleSignOut} className="w-full text-sm font-medium text-white bg-red-600 hover:bg-red-700 transition duration-150 py-2 rounded-lg shadow-md flex items-center justify-center">
+                        <LogOut className="w-4 h-4 mr-1"/> Log Out
+                    </button>
+                </div>
+            );
+
+
+            // --- Admin/Membership Panel Component ---
+            const AdminPanel = ({ project }) => {
+                const [newUsername, setNewUsername] = useState('');
+                const [newPassword, setNewPassword] = useState('');
+                const [newRole, setNewRole] = useState(ROLES[0]);
+                
+                const userList = allAppUsers;
+
+
+                const handleAddUser = async () => {
+                    if (!db || !newUsername.trim() || !newPassword.trim()) {
+                        setError("Please provide username and password.");
+                        return;
+                    }
+
+                    // Check if username already exists
+                    if (userList.some(user => user.username.toLowerCase() === newUsername.toLowerCase().trim())) {
+                        setError("Username already exists. Choose a different one.");
+                        return;
+                    }
+                    
+                    const newUserId = `user_${Date.now()}`;
+                    const newUser = {
+                        id: newUserId,
+                        username: newUsername.trim(),
+                        password: newPassword.trim(), // Storing plaintext for in-memory mock login
+                        role: newRole,
+                        createdAt: serverTimestamp()
+                    };
+
+                    try {
+                        // --- FIX: Update the local state with the new user ---
+                        setAllAppUsers(prev => [...prev, newUser]);
+                        setNewUsername('');
+                        setNewPassword('');
+                        setError(null);
+                    } catch (e) {
+                        console.error("Error creating user (mocked):", e);
+                        setError(`Failed to create user account: ${e.message}`);
+                    }
+                };
+                
+                const handleRemoveMember = (memberIdToRemove) => {
+                    const currentRoles = project.memberRoles || {};
+                    let newMemberRoles = { ...currentRoles };
+                    delete newMemberRoles[memberIdToRemove];
+                    
+                    setProjects(prev => prev.map(p => p.id === project.id ? { ...p, memberRoles: newMemberRoles } : p));
+                };
+
+
+                return (
+                    <div className="mt-6 border-t pt-4 space-y-3">
+                        <h3 className="text-lg font-bold text-gray-700 flex items-center">
+                            <Users className="w-5 h-5 mr-2 text-indigo-500" />
+                            Project Membership ({Object.keys(project.memberRoles || {}).length})
+                        </h3>
+                        
+                        {isOwner ? (
+                            <div className="space-y-4">
+                                
+                                {/* 1. Account Creation (Admin only) */}
+                                <div className="p-3 bg-indigo-50 rounded-lg space-y-2 border border-indigo-200">
+                                    <h4 className="text-sm font-semibold text-indigo-700 flex items-center"><UserPlus className="w-4 h-4 mr-1"/> Create New Team Account</h4>
+                                    <input 
+                                        type="text" 
+                                        value={newUsername}
+                                        onChange={(e) => setNewUsername(e.target.value)}
+                                        placeholder="Username" 
+                                        className="w-full border-gray-300 rounded-lg p-2 text-sm focus:ring-indigo-500 focus:border-indigo-500"
+                                    />
+                                    <input 
+                                        type="password" 
+                                        value={newPassword}
+                                        onChange={(e) => setNewPassword(e.target.value)}
+                                        placeholder="Password" 
+                                        className="w-full border-gray-300 rounded-lg p-2 text-sm focus:ring-indigo-500 focus:border-indigo-500"
+                                    />
+                                    <div className="flex space-x-2">
+                                        <select
+                                            value={newRole}
+                                            onChange={(e) => setNewRole(e.target.value)}
+                                            className="flex-grow border-gray-300 rounded-lg p-2 text-sm focus:ring-indigo-500 focus:border-indigo-500"
+                                        >
+                                            {ROLES.map(role => <option key={role} value={role}>{role}</option>)}
+                                        </select>
+                                        <button 
+                                            onClick={handleAddUser}
+                                            disabled={!newUsername.trim() || !newPassword.trim()}
+                                            className="bg-green-600 hover:bg-green-700 text-white p-2 rounded-lg font-medium transition disabled:bg-green-400 flex items-center justify-center"
+                                        >
+                                            <Plus className="w-5 h-5" />
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {/* 2. Project Member Management */}
+                                <h4 className="text-sm font-semibold text-gray-700">Current Project Members:</h4>
+                                <div className="max-h-36 overflow-y-auto space-y-2 p-2 border rounded-lg bg-white shadow-inner scrollable-list">
+                                    {Object.entries(project.memberRoles || {}).map(([memberId, role]) => {
+                                        const user = getAppUser(memberId);
+                                        const isCurrentUser = memberId === appUserId;
+                                        const isProjectOwner = memberId === project.ownerId;
+
+                                        return (
+                                            <div key={memberId} className="flex justify-between items-center text-sm p-2 rounded-md transition duration-150 bg-gray-50 hover:bg-gray-100 border border-gray-200">
+                                                <span className="font-medium truncate flex-grow">
+                                                    <span className={`font-bold ${isCurrentUser ? 'text-indigo-600' : 'text-gray-800'}`}>
+                                                        {user?.username || `User (${memberId.substring(0, 8)}...)`}
+                                                    </span>
+                                                    <span className="ml-2 text-gray-500">
+                                                        ({role})
+                                                    </span>
+                                                    {isProjectOwner && <span className="ml-2 text-xs bg-indigo-100 text-indigo-600 px-2 py-0.5 rounded-full">Owner</span>}
+                                                </span>
+                                                {memberId !== project.ownerId && (
+                                                    <button 
+                                                        onClick={() => handleRemoveMember(memberId)}
+                                                        className="text-red-500 hover:text-red-700 p-1 rounded-full hover:bg-red-100 transition ml-2 flex-shrink-0"
+                                                        title="Remove Member"
+                                                    >
+                                                        <X className="w-4 h-4"/>
+                                                    </button>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                                
+                                <button onClick={() => setModalState({ type: 'confirm', title: 'Confirm Project Deletion', message: 'Are you absolutely sure you want to delete this project and ALL its tasks? This action cannot be undone.', data: project.id, onAction: async (projectId) => { setModalState(null); console.log("Delete Project (Mocked):", projectId); setProjects(prev => prev.filter(p => p.id !== projectId)); setActiveProjectId(null); }, confirmText: 'Delete Project' })} className="w-full text-sm font-medium text-white bg-red-600 hover:bg-red-700 transition duration-150 py-2 rounded-lg mt-4 shadow-md">
+                                    Delete This Project
+                                </button>
+
+                            </div>
+                        ) : (
+                            <p className="text-sm text-gray-600">Only the project owner can manage members and accounts. Your current role: <span className="font-bold text-indigo-600">{appUserRole}</span></p>
+                        )}
+                        
+                    </div>
+                );
+            };
+
+
+            // --- Main Render Logic ---
+
+            const renderMainContent = () => {
+                if (isLoading || !baseUserId) {
+                    return (
+                        <div className="flex justify-center items-center flex-grow">
+                            <Loader2 className="w-10 h-10 animate-spin text-indigo-600" />
+                            <p className="ml-3 text-lg text-gray-600">Establishing secure connection...</p>
+                        </div>
+                    );
+                }
+
+                if (error) {
+                    return (
+                        <div className="flex justify-center items-center flex-grow text-red-600 text-xl p-8">
+                            Error: {error}
+                        </div>
+                    );
+                }
+                
+                // If not authenticated in the app-level, show the Login Screen
+                if (!isLoggedIn) {
+                    // Pass the user list to the login screen for validation
+                    return <LoginScreen db={db} onLoginSuccess={handleLoginSuccess} allAppUsers={allAppUsers} />;
+                }
+                
+                // Show Profile panel instead of board
+                if (showProfile) {
+                    return <ProfilePanel />;
+                }
+
+                if (!activeProjectId) {
+                    return (
+                        <div className="p-8 text-center bg-white rounded-xl shadow-lg m-auto mt-20 max-w-lg">
+                            <h2 className="text-2xl font-bold text-gray-800 mb-4">Welcome, {appUserName}!</h2>
+                            <p className="text-gray-600 mb-6">Create a new project to start managing tasks or select one from the sidebar.</p>
+                            <button onClick={openCreateProjectModal} className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-6 rounded-xl transition duration-150 shadow-md">
+                                Create New Project
+                            </button>
+                        </div>
+                    );
+                }
+                
+                // Render Kanban Board
+                return (
+                    <div className="flex-row-scroll h-full w-full">
+                        {STATUSES.map(status => (
+                            <KanbanColumn 
+                                key={status} 
+                                status={status} 
+                                openCreateTaskModal={openCreateTaskModal}
+                            />
+                        ))}
+                    </div>
+                );
+            };
+            
+            // --- Render Modals (Same) ---
+            const renderModal = () => {
+                if (!modalState) return null;
+                
+                const { type, title, placeholder, message, data, onAction, confirmText } = modalState;
+
+                const handleCancel = () => setModalState(null);
+                
+                if (type === 'prompt') {
+                    const handleConfirm = (value) => onAction(data ? value : value, data); 
+                    return <PromptModal title={title} placeholder={placeholder} onConfirm={handleConfirm} onCancel={handleCancel} confirmText={confirmText} />;
+                }
+                
+                if (type === 'confirm') {
+                    const handleConfirm = () => onAction(data); 
+                    return <ConfirmationModal title={title} message={message} onConfirm={handleConfirm} onCancel={handleCancel} confirmText={confirmText} />;
+                }
+
+                return null;
+            };
+
+
+            // --- Overall Layout (Same) ---
+            return (
+                <div className="h-screen flex flex-col bg-gray-50 font-inter">
+                    {/* Error Message Banner */}
+                    {error && (
+                        <div className="fixed top-0 left-0 right-0 bg-red-500 text-white text-center p-3 z-50 transition-all duration-300 shadow-xl" onClick={() => setError(null)}>
+                            {error} (Click to dismiss)
+                        </div>
+                    )}
+
+                    {/* Header / Navbar */}
+                    <header className="bg-white shadow-lg p-4 flex justify-between items-center z-10 sticky top-0">
+                        <div className="text-2xl font-bold text-indigo-600 flex items-center">
+                            <Kanban className="w-6 h-6 mr-2" />
+                            Project Board
+                        </div>
+                        {isLoggedIn && (
+                            <div className="flex items-center space-x-4">
+                                <button 
+                                    onClick={() => setShowProfile(false)}
+                                    className={`px-3 py-1 rounded-full text-sm font-semibold transition duration-150 ${showProfile ? 'bg-gray-200 text-gray-700' : 'bg-indigo-500 text-white hover:bg-indigo-600'}`}
+                                >
+                                    <ListChecks className="w-4 h-4 inline mr-1" /> Board
+                                </button>
+                                <button 
+                                    onClick={() => setShowProfile(true)} 
+                                    className={`px-3 py-1 rounded-full text-sm font-semibold transition duration-150 flex items-center ${showProfile ? 'bg-indigo-500 text-white hover:bg-indigo-600' : 'bg-gray-200 text-gray-700 hover:bg-gray-300'}`}
+                                >
+                                    <User className="w-4 h-4 mr-1" />
+                                    {appUserName}
+                                </button>
+                            </div>
+                        )}
+                    </header>
+
+                    {/* Main Content Area */}
+                    <main className="flex flex-grow overflow-hidden">
+                        
+                        {/* Sidebar (Only shows if authenticated and not on Profile) */}
+                        {isLoggedIn && !showProfile && (
+                            <aside className={`bg-slate-50 border-r border-gray-200 flex-shrink-0 transition-all duration-300 ${isSidebarOpen ? 'w-80 p-4' : 'w-0 p-0 overflow-hidden'}`}>
+                                <div className={`${!isSidebarOpen && 'hidden'}`}>
+                                    <h2 className="text-xl font-bold text-gray-800 mb-4 flex items-center">
+                                        <ListChecks className="w-5 h-5 mr-2" /> Projects
+                                    </h2>
+                                    
+                                    <button onClick={openCreateProjectModal} className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2 px-3 rounded-xl transition duration-150 shadow-md flex items-center justify-center mb-4">
+                                        <Plus className="h-5 w-5 mr-2" />
+                                        New Project
+                                    </button>
+                                    
+                                    <ul className="space-y-2 max-h-48 overflow-y-auto scrollable-list border-b pb-4 mb-4">
+                                        {projects.map(project => {
+                                            const isActive = project.id === activeProjectId;
+                                            const memberCount = Object.keys(project.memberRoles || {}).length;
+                                            const isUserMember = project.memberRoles && project.memberRoles[appUserId];
+                                            
+                                            return (
+                                                <li key={project.id} className={`flex justify-between items-center p-3 rounded-lg transition duration-150 ${isActive ? 'bg-indigo-500 text-white shadow-lg' : 'text-gray-700 hover:bg-gray-100'}`}>
+                                                    <div onClick={() => setActiveProjectId(project.id)} className="flex-grow cursor-pointer">
+                                                        <span className="font-semibold truncate">{project.name}</span>
+                                                        <span className={`text-xs ${isActive ? 'text-indigo-200' : 'text-gray-400'} ml-2`}>
+                                                            ({memberCount})
+                                                        </span>
+                                                    </div>
+                                                    {project.ownerId !== appUserId && (
+                                                        <button onClick={() => handleToggleMembership(project.id)} className={`ml-2 px-2 py-1 text-xs rounded-full transition duration-150 ${isUserMember ? 'bg-white text-indigo-600 hover:bg-gray-200' : 'bg-green-500 text-white hover:bg-green-600'}`}>
+                                                            {isUserMember ? 'Leave' : 'Join'}
+                                                        </button>
+                                                    )}
+                                                </li>
+                                            );
+                                        })}
+                                    </ul>
+                                    
+                                    {activeProject && <AdminPanel project={activeProject} />}
+                                </div>
+                            </aside>
+                        )}
+
+                        {/* Sidebar Toggle Button */}
+                        {isLoggedIn && !showProfile && (
+                            <button 
+                                onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+                                className="absolute left-0 top-1/2 -translate-y-1/2 z-20 p-2 bg-indigo-600 text-white rounded-r-lg shadow-lg transition-all duration-300 hover:bg-indigo-700"
+                                style={{ marginLeft: isSidebarOpen ? '320px' : '0' }}
+                                title={isSidebarOpen ? 'Collapse Sidebar' : 'Expand Sidebar'}
+                            >
+                                {isSidebarOpen ? <ChevronsLeft className="w-5 h-5" /> : <ChevronsRight className="w-5 h-5" />}
+                            </button>
+                        )}
+
+
+                        {/* Project Board Content */}
+                        <section className="flex-grow flex flex-col overflow-hidden relative">
+                            {isLoggedIn && activeProject && !showProfile && (
+                                <h1 className="text-3xl font-extrabold text-gray-800 p-6 bg-white border-b border-gray-200 flex-shrink-0 sticky top-0 z-10">
+                                    {activeProject.name}
+                                </h1>
+                            )}
+                            <div className="flex-grow overflow-hidden">
+                                {renderMainContent()}
+                            </div>
+                        </section>
+                    </main>
+                    
+                    <TaskModal />
+                    {renderModal()}
+                </div>
+            );
+        };
+
+        ReactDOM.render(<App />, document.getElementById('root'));
+    </script>
+</body>
+</html>
